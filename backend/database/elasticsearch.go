@@ -58,7 +58,10 @@ func ConnectElasticsearch() error {
 			tlsConfig.RootCAs = roots
 		}
 		transport := &http.Transport{
-			TLSClientConfig: tlsConfig,
+			TLSClientConfig:     tlsConfig,
+			MaxIdleConns:        100,
+			MaxIdleConnsPerHost: 32,
+			IdleConnTimeout:     90 * time.Second,
 		}
 		cfg.Transport = transport
 	}

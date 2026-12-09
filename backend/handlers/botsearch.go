@@ -268,9 +268,9 @@ func executeBotESQuery(ctx context.Context, query map[string]interface{}, limit 
 		return nil, 0, fmt.Errorf("Elasticsearch error: %v", e["error"])
 	}
 
-	var result map[string]interface{}
-	if err := json.NewDecoder(res.Body).Decode(&result); err != nil {
-		return nil, 0, fmt.Errorf("failed to parse search results: %v", err)
+	result, err := decodeCompleteSearchResult(res.Body)
+	if err != nil {
+		return nil, 0, err
 	}
 
 	hits, ok := result["hits"].(map[string]interface{})
@@ -396,7 +396,7 @@ func BotSearch(c *gin.Context) {
 		}
 	}
 
-	if !utils.FinalizeSearchBilling(c, total) {
+	if !utils.FinalizeSearchBilling(c, len(results)) {
 		return
 	}
 	utils.SuccessResponse(c, BotSearchResponse{

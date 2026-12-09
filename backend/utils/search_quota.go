@@ -353,8 +353,8 @@ func CheckSearchQuota(c *gin.Context, acct SearchAccount) bool {
 // nothing, and neither does repeating an identical search shortly after one
 // that was already charged. It sends an error response and returns false if
 // the quota cannot be consumed.
-func FinalizeSearchBilling(c *gin.Context, total int64) bool {
-	if total <= 0 {
+func FinalizeSearchBilling(c *gin.Context, resultCount int) bool {
+	if resultCount <= 0 {
 		return true
 	}
 

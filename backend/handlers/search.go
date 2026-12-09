@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"regexp"
 	"sort"
 	"strconv"
@@ -137,6 +138,8 @@ type SearchResponse struct {
 	Results []ESDocument `json:"results"`
 }
 
+var searchResultSourceFields = []string{"mongo_id", "user_review", "timestamp", "answer", "ratio_1", "ratio_2", "comments"}
+
 // ESDocument represents a simplified search result with only required fields
 type ESDocument struct {
 	ESID         interface{}         `json:"id"`                   // Elasticsearch unique identifier (_id)
@@ -238,6 +241,22 @@ func extractRandomKeyword(keyword string) (string, bool) {
 	return keyword, false
 }
 
+// A timed out search or a shard failure can still include hits in an HTTP 200 response.
+func decodeCompleteSearchResult(body io.Reader) (map[string]interface{}, error) {
+	var result map[string]interface{}
+	if err := json.NewDecoder(body).Decode(&result); err != nil {
+		return nil, fmt.Errorf("failed to parse search results: %w", err)
+	}
+	if timedOut, _ := result["timed_out"].(bool); timedOut {
+		return nil, fmt.Errorf("Elasticsearch search timed out")
+	}
+	shards, _ := result["_shards"].(map[string]interface{})
+	if failed, _ := shards["failed"].(float64); failed > 0 {
+		return nil, fmt.Errorf("Elasticsearch search had shard failures")
+	}
+	return result, nil
+}
+
 // executeESQuery executes an Elasticsearch query and returns parsed results
 func executeESQuery(ctx context.Context, query map[string]interface{}, limit int) ([]ESDocument, int64, error) {
 	query["size"] = limit
@@ -267,9 +286,9 @@ func executeESQuery(ctx context.Context, query map[string]interface{}, limit int
 		return nil, 0, fmt.Errorf("Elasticsearch error: %v", e["error"])
 	}
 
-	var result map[string]interface{}
-	if err := json.NewDecoder(res.Body).Decode(&result); err != nil {
-		return nil, 0, fmt.Errorf("failed to parse search results: %v", err)
+	result, err := decodeCompleteSearchResult(res.Body)
+	if err != nil {
+		return nil, 0, err
 	}
 
 	hits, ok := result["hits"].(map[string]interface{})
@@ -360,6 +379,7 @@ func executeESQuery(ctx context.Context, query map[string]interface{}, limit int
 // orderByRandom: if true, order by random; if false, order by created_at desc
 func SearchByRatio1(ctx context.Context, ratio float64, limit int, orderByRandom bool) ([]ESDocument, int64, error) {
 	query := map[string]interface{}{
+		"_source": searchResultSourceFields,
 		"query": map[string]interface{}{
 			"term": map[string]interface{}{
 				"ratio_1": ratio,
@@ -424,7 +444,7 @@ func Search122(ctx context.Context, ans int, limit int, orderByRandom bool) ([]E
 				},
 			},
 		},
-		"_source": []string{"mongo_id", "user_review", "timestamp", "answer", "ratio_1", "ratio_2", "comments", "created_at"},
+		"_source": searchResultSourceFields,
 	}
 
 	if orderByRandom {
@@ -476,9 +496,9 @@ func Search122(ctx context.Context, ans int, limit int, orderByRandom bool) ([]E
 		return nil, 0, fmt.Errorf("Elasticsearch error: %v", e["error"])
 	}
 
-	var result map[string]interface{}
-	if err := json.NewDecoder(res.Body).Decode(&result); err != nil {
-		return nil, 0, fmt.Errorf("failed to parse search results: %v", err)
+	result, err := decodeCompleteSearchResult(res.Body)
+	if err != nil {
+		return nil, 0, err
 	}
 
 	hits, ok := result["hits"].(map[string]interface{})
@@ -589,7 +609,7 @@ func Search2026WaiTi(ctx context.Context, limit int, orderByRandom bool) ([]ESDo
 				},
 			},
 		},
-		"_source": []string{"mongo_id", "user_review", "timestamp", "answer", "ratio_1", "ratio_2", "comments", "created_at"},
+		"_source": searchResultSourceFields,
 	}
 
 	if orderByRandom {
@@ -641,9 +661,9 @@ func Search2026WaiTi(ctx context.Context, limit int, orderByRandom bool) ([]ESDo
 		return nil, 0, fmt.Errorf("Elasticsearch error: %v", e["error"])
 	}
 
-	var result map[string]interface{}
-	if err := json.NewDecoder(res.Body).Decode(&result); err != nil {
-		return nil, 0, fmt.Errorf("failed to parse search results: %v", err)
+	result, err := decodeCompleteSearchResult(res.Body)
+	if err != nil {
+		return nil, 0, err
 	}
 
 	hits, ok := result["hits"].(map[string]interface{})
@@ -797,7 +817,7 @@ func Search(c *gin.Context) {
 			utils.InternalServerErrorResponse(c, fmt.Sprintf("Search failed: %v", err))
 			return
 		}
-		if !utils.FinalizeSearchBilling(c, total) {
+		if !utils.FinalizeSearchBilling(c, len(results)) {
 			return
 		}
 		utils.SuccessResponse(c, SearchResponse{
@@ -812,7 +832,7 @@ func Search(c *gin.Context) {
 			utils.InternalServerErrorResponse(c, fmt.Sprintf("Search failed: %v", err))
 			return
 		}
-		if !utils.FinalizeSearchBilling(c, total) {
+		if !utils.FinalizeSearchBilling(c, len(results)) {
 			return
 		}
 		utils.SuccessResponse(c, SearchResponse{
@@ -833,7 +853,7 @@ func Search(c *gin.Context) {
 				utils.InternalServerErrorResponse(c, fmt.Sprintf("Search failed: %v", err))
 				return
 			}
-			if !utils.FinalizeSearchBilling(c, total) {
+			if !utils.FinalizeSearchBilling(c, len(results)) {
 				return
 			}
 			utils.SuccessResponse(c, SearchResponse{
@@ -851,7 +871,7 @@ func Search(c *gin.Context) {
 			utils.InternalServerErrorResponse(c, fmt.Sprintf("Search failed: %v", err))
 			return
 		}
-		if !utils.FinalizeSearchBilling(c, total) {
+		if !utils.FinalizeSearchBilling(c, len(results)) {
 			return
 		}
 		utils.SuccessResponse(c, SearchResponse{
@@ -868,7 +888,7 @@ func Search(c *gin.Context) {
 			utils.InternalServerErrorResponse(c, fmt.Sprintf("Search failed: %v", err))
 			return
 		}
-		if !utils.FinalizeSearchBilling(c, total) {
+		if !utils.FinalizeSearchBilling(c, len(results)) {
 			return
 		}
 		utils.SuccessResponse(c, SearchResponse{
@@ -885,7 +905,7 @@ func Search(c *gin.Context) {
 			utils.InternalServerErrorResponse(c, fmt.Sprintf("Search failed: %v", err))
 			return
 		}
-		if !utils.FinalizeSearchBilling(c, total) {
+		if !utils.FinalizeSearchBilling(c, len(results)) {
 			return
 		}
 		utils.SuccessResponse(c, SearchResponse{
@@ -1026,6 +1046,8 @@ func Search(c *gin.Context) {
 		}
 	}
 
+	query["_source"] = searchResultSourceFields
+
 	// Add sorting: random if requested, otherwise by relevance (default)
 	if orderByRandom {
 		query["sort"] = []map[string]interface{}{
@@ -1070,9 +1092,9 @@ func Search(c *gin.Context) {
 	}
 
 	// Parse response
-	var result map[string]interface{}
-	if err := json.NewDecoder(res.Body).Decode(&result); err != nil {
-		utils.InternalServerErrorResponse(c, "Failed to parse search results")
+	result, err := decodeCompleteSearchResult(res.Body)
+	if err != nil {
+		utils.InternalServerErrorResponse(c, fmt.Sprintf("Search failed: %v", err))
 		return
 	}
 
@@ -1181,7 +1203,7 @@ func Search(c *gin.Context) {
 		})
 	}
 
-	if !utils.FinalizeSearchBilling(c, int64(totalValue)) {
+	if !utils.FinalizeSearchBilling(c, len(results)) {
 		return
 	}
 	utils.SuccessResponse(c, SearchResponse{
@@ -1840,6 +1862,7 @@ func GetRecentProblems(c *gin.Context) {
 
 	// Build query to get all documents sorted by created_at descending
 	query := map[string]interface{}{
+		"_source": searchResultSourceFields,
 		"query": map[string]interface{}{
 			"match_all": map[string]interface{}{},
 		},
@@ -2168,7 +2191,7 @@ func QuickSearch(c *gin.Context) {
 		return
 	}
 
-	if !utils.FinalizeSearchBilling(c, total) {
+	if !utils.FinalizeSearchBilling(c, len(results)) {
 		return
 	}
 	utils.SuccessResponse(c, BotSearchResponse{
