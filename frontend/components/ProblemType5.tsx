@@ -1,10 +1,10 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useLanguage } from '@/contexts/LanguageContext';
 import ImageModal from './ImageModal';
 import RatioBar, { type UploaderAccount } from './RatioBar';
-import { mediaAPI } from '@/lib/api';
+import MediaThumbnail from './MediaThumbnail';
 
 interface ProblemType5Props {
   userReview: string;
@@ -20,64 +20,13 @@ export default function ProblemType5({
   userReview,
   reviewPics = [],
   timestamp,
-  ratio1 = 50,
-  ratio2 = 50,
-  answer = 1,
+  ratio1,
+  ratio2,
+  answer,
   uploaders,
 }: ProblemType5Props) {
   const { language } = useLanguage();
   const [modalImage, setModalImage] = useState<string | null>(null);
-  const [imageUrlMap, setImageUrlMap] = useState<Map<string, string>>(new Map());
-
-  // Check if URL is from external domain (not same origin)
-  const isExternalUrl = (url: string): boolean => {
-    if (!url || url.startsWith('/') || url.startsWith('data:')) {
-      return false;
-    }
-    try {
-      const urlObj = new URL(url);
-      // Check if it's from meituan.com, meituan.net, or sankuai.com domains
-      const host = urlObj.hostname.toLowerCase();
-      return (
-        host.includes('meituan.com') ||
-        host.includes('meituan.net') ||
-        host.includes('sankuai.com') ||
-        host.includes('s3plus.meituan.net')
-      );
-    } catch {
-      return false;
-    }
-  };
-
-  // Preload external images
-  useEffect(() => {
-    let cancelled = false;
-    const preloadMedia = async () => {
-      const mediaUrls: string[] = [];
-
-      reviewPics.forEach((pic) => {
-        if (isExternalUrl(pic)) {
-          mediaUrls.push(pic);
-        }
-      });
-
-      // Preload all external media
-      const uniqueUrls = Array.from(new Set(mediaUrls));
-      for (const url of uniqueUrls) {
-        if (cancelled) return;
-        try {
-          const proxiedUrl = await mediaAPI.getImageUrl(url);
-          if (cancelled) return;
-          setImageUrlMap((prev) => new Map(prev).set(url, proxiedUrl));
-        } catch (error) {
-          console.error('Failed to preload media:', url, error);
-        }
-      }
-    };
-
-    preloadMedia();
-    return () => { cancelled = true; };
-  }, [reviewPics]);
 
   // Format timestamp to GMT+8
   const formatTimestamp = (ts: number): string => {
@@ -92,11 +41,6 @@ export default function ProblemType5({
     const minutes = gmt8.getMinutes().toString().padStart(2, '0');
     const seconds = gmt8.getSeconds().toString().padStart(2, '0');
     return `${year}/${month}/${day} ${hours}:${minutes}:${seconds}`;
-  };
-
-  // Get image URL (proxied if external)
-  const getImageUrl = (url: string): string => {
-    return imageUrlMap.get(url) || url;
   };
 
   const problemTitle = language === 'zh' ? '题目' : 'Problem';
@@ -129,20 +73,9 @@ export default function ProblemType5({
           <div className="flex flex-row gap-4 justify-center">
             {reviewPics.map((pic, index) => (
               <div key={index} className="flex-1 max-w-[45%]">
-                {isExternalUrl(pic) && !imageUrlMap.has(pic) ? (
-                  // Show placeholder while loading
-                  <div className="w-full aspect-square bg-gray-200 dark:bg-gray-700 rounded-lg flex items-center justify-center">
-                    <div className="animate-spin rounded-full h-8 w-8 border-2 border-gray-400 border-t-transparent"></div>
-                  </div>
-                ) : (
-                  <img
-                    data-content-media
-                    src={getImageUrl(pic)}
-                    alt={`Trademark ${index + 1}`}
+                <MediaThumbnail src={pic} alt={`Trademark ${index + 1}`}
                     className="w-full aspect-square object-contain rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 cursor-pointer hover:opacity-90 transition"
-                    onClick={() => setModalImage(pic)}
-                  />
-                )}
+                    onOpen={setModalImage} />
               </div>
             ))}
           </div>
@@ -169,7 +102,7 @@ export default function ProblemType5({
 
       {/* Image Modal */}
       <ImageModal
-        imageUrl={modalImage ? getImageUrl(modalImage) : ''}
+        imageUrl={modalImage || ''}
         isOpen={!!modalImage}
         onClose={() => setModalImage(null)}
       />

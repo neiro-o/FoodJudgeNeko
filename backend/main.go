@@ -104,6 +104,7 @@ func main() {
 		api.POST("/register", handlers.Register)
 		// Media endpoints are public but validate hash (hash generation is protected)
 		api.GET("/media/image", handlers.LoadImage)
+		api.GET("/media/thumbnail", handlers.LoadThumbnail)
 		api.GET("/media/video", handlers.LoadVideo)
 		api.GET("/media/audio", handlers.LoadAudio)
 		api.GET("/media/random_image", handlers.LoadRandomImage)
@@ -167,6 +168,7 @@ func main() {
 
 		// Points leaderboard (any authenticated account)
 		protected.GET("/points/leaderboard", handlers.GetPointsLeaderboard)
+		protected.GET("/points/weeks", handlers.GetLeaderboardWeeks)
 	}
 
 	// Start server

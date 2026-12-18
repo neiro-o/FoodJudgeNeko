@@ -2,12 +2,12 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { useLanguage } from '@/contexts/LanguageContext';
-import { useTheme } from '@/contexts/ThemeContext';
+import { useTheme, palettes } from '@/contexts/ThemeContext';
 import { useDisplayMode } from '@/contexts/DisplayModeContext';
 
 export default function InterfaceSettings({ onOpen }: { onOpen?: () => void }) {
   const { language, setLanguage } = useLanguage();
-  const { mode, setMode } = useTheme();
+  const { mode, setMode, color, setColor } = useTheme();
   const { displayMode, setDisplayMode } = useDisplayMode();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -64,6 +64,20 @@ export default function InterfaceSettings({ onOpen }: { onOpen?: () => void }) {
             {option('theme', 'light', zh ? '日间模式' : 'Light mode', mode === 'light', () => setMode('light'))}
             {option('theme', 'dark', zh ? '夜间模式' : 'Dark mode', mode === 'dark', () => setMode('dark'))}
             {option('theme', 'system', zh ? '跟随系统' : 'Follow system', mode === 'system', () => setMode('system'))}
+          </fieldset>
+          <hr />
+          <fieldset className="theme-picker">
+            <legend>{zh ? '主题色' : 'Accent color'}</legend>
+            <div>
+              {palettes.map(([value, cn, en]) => (
+                <button key={value} type="button" aria-label={zh ? cn : en} title={zh ? cn : en}
+                  style={{ backgroundColor: value }} aria-pressed={color === value} onClick={() => setColor(value)} />
+              ))}
+            </div>
+            <div>
+              <label>{zh ? '自定义' : 'Custom'}<input type="color" value={color} onChange={event => setColor(event.target.value)} /></label>
+              <button onClick={() => setColor(palettes[0][0])}>{zh ? '恢复默认' : 'Reset'}</button>
+            </div>
           </fieldset>
           <hr />
           <fieldset><legend className="sr-only">{zh ? '运行模式' : 'Display mode'}</legend>

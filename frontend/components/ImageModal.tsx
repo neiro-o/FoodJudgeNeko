@@ -3,6 +3,7 @@
 import { useEffect, useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { mediaAPI } from '@/lib/api';
+import { isVideoUrl, requiresProxy } from '@/lib/media';
 import { clearAuth } from '@/lib/auth-storage';
 import { getLoginUrl } from '@/lib/auth-redirect';
 
@@ -93,42 +94,6 @@ export default function ImageModal({ imageUrl, isOpen, onClose }: ImageModalProp
     if (isOpen) viewportRef.current?.scrollTo({ top: 0, left: 0 });
   }, [isOpen, imageUrl, viewMode]);
 
-  // Check if URL is from external domain
-  const isExternalUrl = (url: string): boolean => {
-    if (!url || url.startsWith('/') || url.startsWith('data:') || url.startsWith('blob:')) {
-      return false;
-    }
-    try {
-      const urlObj = new URL(url);
-      // Check if it's from meituan.com, meituan.net, or sankuai.com domains
-      const host = urlObj.hostname.toLowerCase();
-      return (
-        host.includes('meituan.com') ||
-        host.includes('meituan.net') ||
-        host.includes('sankuai.com')
-      );
-    } catch {
-      return false;
-    }
-  };
-
-  // Check if URL is a video based on extension
-  const isVideoUrl = (url: string): boolean => {
-    if (!url) return false;
-    try {
-      const urlObj = new URL(url);
-      const pathname = urlObj.pathname.toLowerCase();
-      const videoExtensions = ['.mp4', '.m3u8', '.webm', '.mov', '.avi', '.mkv', '.flv'];
-      return videoExtensions.some(ext => pathname.endsWith(ext));
-    } catch {
-      // If URL parsing fails, try simple string check
-      const lowerUrl = url.toLowerCase();
-      return lowerUrl.includes('.mp4') || lowerUrl.includes('.m3u8') || 
-             lowerUrl.includes('.webm') || lowerUrl.includes('.mov') ||
-             lowerUrl.includes('.avi') || lowerUrl.includes('.mkv') || lowerUrl.includes('.flv');
-    }
-  };
-
   // Load proxied URL for external media
   useEffect(() => {
     let cancelled = false;
@@ -143,7 +108,7 @@ export default function ImageModal({ imageUrl, isOpen, onClose }: ImageModalProp
       const videoType = isVideoUrl(imageUrl);
       setIsVideo(videoType);
       
-      if (isExternalUrl(imageUrl)) {
+      if (requiresProxy(imageUrl)) {
         // Check if it's already a proxied URL
         if (imageUrl.includes('/media/image') || imageUrl.includes('/media/video')) {
           setProxiedUrl(imageUrl);
@@ -295,7 +260,7 @@ export default function ImageModal({ imageUrl, isOpen, onClose }: ImageModalProp
         type="button"
         onClick={onClose}
         className="fixed right-4 top-4 z-[201] grid h-11 w-11 place-items-center rounded-full bg-black/45 text-white transition hover:bg-black/70 hover:text-gray-200 focus:outline-none focus:ring-2 focus:ring-white sm:right-6 sm:top-6"
-        aria-label="关闭图片预览"
+        aria-label={isVideo ? '关闭视频预览' : '关闭图片预览'}
       >
         <svg className="h-7 w-7" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />

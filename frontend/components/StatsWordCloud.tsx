@@ -42,7 +42,7 @@ export default function StatsWordCloud({ words, onPreview, onLeave, onSelect, la
     let layout: ReturnType<typeof cloud<PlacedWord>> | undefined;
     const arrange = async () => {
       const family = getComputedStyle(host.current!).fontFamily;
-      await document.fonts.load(`500 20px ${family}`);
+      await document.fonts.load(`500 20px ${family}`, words.map(word => word.text).join('')).catch(() => {});
       await document.fonts.ready;
       if (!active) return;
       setFont(family);

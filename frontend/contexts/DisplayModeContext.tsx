@@ -1,5 +1,6 @@
 'use client';
 
+import { preferenceKeys } from '@/lib/preferences';
 import { createContext, useContext, useEffect, useState } from 'react';
 
 export type DisplayMode = 'normal' | 'energy-saving';
@@ -16,13 +17,13 @@ export function DisplayModeProvider({ children }: { children: React.ReactNode })
 
   useEffect(() => {
     try {
-      if (localStorage.getItem('displayMode') === 'energy-saving') {
+      if (localStorage.getItem(preferenceKeys.displayMode) === 'energy-saving') {
         setDisplayModeState('energy-saving');
       }
     } catch { /* Preferences still work when browser storage is unavailable. */ }
     setReady(true);
     const sync = (event: StorageEvent) => {
-      if (event.key === 'displayMode' || event.key === null) {
+      if (event.key === preferenceKeys.displayMode || event.key === null) {
         setDisplayModeState(event.newValue === 'energy-saving' ? 'energy-saving' : 'normal');
       }
     };
@@ -37,7 +38,7 @@ export function DisplayModeProvider({ children }: { children: React.ReactNode })
   const setDisplayMode = (mode: DisplayMode) => {
     document.documentElement.dataset.displayMode = mode;
     setDisplayModeState(mode);
-    try { localStorage.setItem('displayMode', mode); } catch { /* Keep the current selection. */ }
+    try { localStorage.setItem(preferenceKeys.displayMode, mode); } catch { /* Keep the current selection. */ }
   };
 
   return (

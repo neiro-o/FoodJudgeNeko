@@ -179,7 +179,7 @@ func QueryAccount(c *gin.Context) {
 type leaderboardEntry struct {
 	ID       string   `json:"id"`
 	Username string   `json:"username"`
-	Points   int      `json:"points"`
+	Points   *int     `json:"points,omitempty"`
 	Score    *float64 `json:"score"`
 }
 
@@ -190,15 +190,56 @@ type leaderboardFacetResult struct {
 	} `bson:"totalCount"`
 }
 
-// GetPointsLeaderboard returns a paginated points leaderboard built from
-// mtv2.accounts left-joined with this week's mtv2.weekly_scores entry
-// (matched on weekly_scores.userId == accounts._id and the current ISO
-// week/year in Singapore Time). Accounts without a weekly score entry for
-// the current week are included with score = null.
-// Sorted by score descending (accounts with no score sort last), then by
-// points descending.
-// Requires authentication only (no admin check).
-// GET /api/points/leaderboard?page=1&limit=50
+type leaderboardWeek struct {
+	Year   int `bson:"year" json:"year"`
+	WeekID int `bson:"weekId" json:"weekId"`
+}
+
+func (w leaderboardWeek) validAt(current leaderboardWeek) bool {
+	if w.Year < 1 || w.Year > current.Year || (w.Year == current.Year && w.WeekID > current.WeekID) {
+		return false
+	}
+	// December 28 is always in the final ISO week of its year.
+	_, last := time.Date(w.Year, time.December, 28, 0, 0, 0, 0, time.UTC).ISOWeek()
+	return w.WeekID >= 1 && w.WeekID <= last
+}
+
+func currentLeaderboardWeek() leaderboardWeek {
+	year, week := utils.ISOYearWeekSGT()
+	return leaderboardWeek{year, week}
+}
+
+// Include the current week even before the first upload.
+func GetLeaderboardWeeks(c *gin.Context) {
+	current := currentLeaderboardWeek()
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
+	defer cancel()
+	cursor, err := database.WeeklyScores.Aggregate(ctx, mongo.Pipeline{
+		{{Key: "$group", Value: bson.M{"_id": bson.M{"year": "$year", "weekId": "$weekId"}}}},
+		{{Key: "$replaceRoot", Value: bson.M{"newRoot": "$_id"}}},
+		{{Key: "$sort", Value: bson.D{{Key: "year", Value: -1}, {Key: "weekId", Value: -1}}}},
+	})
+	if err != nil {
+		utils.InternalServerErrorResponse(c, "Failed to fetch weeks")
+		return
+	}
+	defer cursor.Close(ctx)
+	var rows []leaderboardWeek
+	if err := cursor.All(ctx, &rows); err != nil {
+		utils.InternalServerErrorResponse(c, "Failed to read weeks")
+		return
+	}
+	weeks := []leaderboardWeek{current}
+	for _, w := range rows {
+		if w != current && w.validAt(current) {
+			weeks = append(weeks, w)
+		}
+	}
+	utils.SuccessResponse(c, gin.H{"weeks": weeks})
+}
+
+// The current week includes all accounts and their live points. Archived weeks
+// use score records only. Live balances cannot reconstruct historical balances.
 func GetPointsLeaderboard(c *gin.Context) {
 	pageStr := c.DefaultQuery("page", "1")
 	limitStr := c.DefaultQuery("limit", "50")
@@ -218,14 +259,24 @@ func GetPointsLeaderboard(c *gin.Context) {
 
 	skip := (page - 1) * limit
 
-	year, weekID := utils.ISOYearWeekSGT()
+	current := currentLeaderboardWeek()
+	week := current
+	if c.Request.URL.Query().Has("year") || c.Request.URL.Query().Has("weekId") {
+		week.Year, _ = strconv.Atoi(c.Query("year"))
+		week.WeekID, _ = strconv.Atoi(c.Query("weekId"))
+		if !week.validAt(current) {
+			utils.BadRequestResponse(c, "Invalid ISO week")
+			return
+		}
+	}
+	year, weekID := week.Year, week.WeekID
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
 	defer cancel()
 
 	pipeline := mongo.Pipeline{
 		bson.D{{Key: "$lookup", Value: bson.M{
-			"from": "weekly_scores",
+			"from": database.WeeklyScores.Name(),
 			"let":  bson.M{"uid": "$_id"},
 			"pipeline": mongo.Pipeline{
 				bson.D{{Key: "$match", Value: bson.M{
@@ -250,8 +301,21 @@ func GetPointsLeaderboard(c *gin.Context) {
 		}}},
 		bson.D{{Key: "$sort", Value: bson.D{
 			{Key: "score", Value: -1},
-			{Key: "points", Value: -1},
+			{Key: "points", Value: -1}, {Key: "_id", Value: 1},
 		}}},
+	}
+	collection := database.Accounts
+	if week != current {
+		collection = database.WeeklyScores
+		pipeline = mongo.Pipeline{
+			{{Key: "$match", Value: bson.M{"year": year, "weekId": weekID}}},
+			{{Key: "$sort", Value: bson.D{{Key: "score", Value: -1}, {Key: "userId", Value: 1}}}},
+			{{Key: "$lookup", Value: bson.M{"from": database.Accounts.Name(), "localField": "userId", "foreignField": "_id", "as": "account"}}},
+			{{Key: "$unwind", Value: "$account"}},
+			{{Key: "$project", Value: bson.M{"_id": bson.M{"$toString": "$userId"}, "username": "$account.username", "score": 1}}},
+		}
+	}
+	pipeline = append(pipeline,
 		bson.D{{Key: "$facet", Value: bson.M{
 			"data": mongo.Pipeline{
 				bson.D{{Key: "$skip", Value: skip}},
@@ -267,9 +331,9 @@ func GetPointsLeaderboard(c *gin.Context) {
 				bson.D{{Key: "$count", Value: "count"}},
 			},
 		}}},
-	}
+	)
 
-	cursor, err := database.Accounts.Aggregate(ctx, pipeline)
+	cursor, err := collection.Aggregate(ctx, pipeline)
 	if err != nil {
 		utils.InternalServerErrorResponse(c, "Failed to fetch leaderboard")
 		return
@@ -303,6 +367,7 @@ func GetPointsLeaderboard(c *gin.Context) {
 		"year":       year,
 		"weekId":     weekID,
 		"rankings":   entries,
+		"historical": week != current,
 		"total":      total,
 		"page":       page,
 		"limit":      limit,

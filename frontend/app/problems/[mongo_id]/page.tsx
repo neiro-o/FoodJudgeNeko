@@ -1,6 +1,8 @@
 'use client';
 
+import { preferenceKeys } from '@/lib/preferences';
 import { useState, useEffect, useCallback } from 'react';
+import { useProblemsState } from '@/contexts/ProblemsStateContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { buildProblemAppLink } from '@/lib/problem-link';
 import { getLoginUrl } from '@/lib/auth-redirect';
@@ -134,9 +136,10 @@ function mergeUploaders(
 
 export default function ProblemDetailPage() {
   const { isAuthenticated, loading } = useAuth();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const router = useRouter();
   const params = useParams();
+  const snapshot = useProblemsState();
   const mongoId = params.mongo_id as string;
 
   const [problem, setProblem] = useState<ProblemData | null>(null);
@@ -213,40 +216,35 @@ export default function ProblemDetailPage() {
     }
   }, [isAuthenticated, loading, router]);
 
-  // Fetch problem data on page load
+  // An unavailable comment or uploader service must not hide the answer.
+  const [commentsState, setCommentsState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
-    if (isAuthenticated && !loading && mongoId) {
-      const fetchProblem = async () => {
-        setLoadingProblem(true);
-        setError(null);
-        try {
-          // Get blockMaliciousComment setting from localStorage (default: 1)
-          const blockMaliciousComment = typeof window !== 'undefined' 
-            ? (localStorage.getItem('blockMaliciousComment') !== 'false' ? 1 : 0)
-            : 1;
-          const [data, uploaderData, commentsRes] = await Promise.all([
-            searchAPI.getByMongoId(mongoId, blockMaliciousComment),
-            searchAPI.getProblemUploaders(mongoId),
-            searchAPI.getProblemComments(mongoId, blockMaliciousComment),
-          ]);
-          setProblem(data);
-          setUploaders(mergeUploaders(
-            uploaderData.uploader,
-            uploaderData.uploader_name,
-            uploaderData.previous_uploaders,
-            uploaderData.previous_uploaders_name
-          ));
-          setComments(commentsRes.data ?? []);
-        } catch (err: any) {
-          console.error('Failed to fetch problem:', err);
-          setError(err.message || 'Failed to fetch problem');
-        } finally {
-          setLoadingProblem(false);
-        }
-      };
-      fetchProblem();
-    }
-  }, [isAuthenticated, loading, mongoId]);
+    if (!isAuthenticated || loading || !mongoId) return;
+    let active = true;
+    let filter = 1;
+    try { if (localStorage.getItem(preferenceKeys.blockMaliciousComment) === 'false') filter = 0; }
+    catch { /* Default to filtering if local preferences are unavailable. */ }
+    setLoadingProblem(true);
+    setError(null);
+    setUploaders([]);
+    setComments([]);
+    setCommentsState('loading');
+    searchAPI.getByMongoId(mongoId, filter).then(data => {
+      if (active) setProblem(data);
+    }).catch(err => { if (active) setError(err.message || 'Failed to fetch problem'); })
+      .finally(() => { if (active) setLoadingProblem(false); });
+    searchAPI.getProblemUploaders(mongoId).then(data => {
+      if (active) setUploaders(mergeUploaders(data.uploader, data.uploader_name,
+        data.previous_uploaders, data.previous_uploaders_name));
+    }).catch(() => { /* Uploaders are optional on older questions. */ });
+    searchAPI.getProblemComments(mongoId, filter).then(res => {
+      if (!active) return;
+      setComments(res.data ?? []);
+      setCommentsState('ready');
+    }).catch(() => { if (active) setCommentsState('error'); });
+    return () => { active = false; };
+  }, [isAuthenticated, loading, mongoId, retry]);
 
   if (loading) {
     return (
@@ -263,8 +261,11 @@ export default function ProblemDetailPage() {
   return (
     <>
       <PageTitle titleKey="pageTitle.problems" />
-      <div className="brand-page min-h-screen">
-        <Navbar title={t('problems.title')} showBackButton={true} backHref="/problems" />
+      <div className="brand-page detail-page min-h-screen">
+        <Navbar title={t('problems.title')} showBackButton onBack={() => {
+          if (snapshot.current?.selected === mongoId) router.back();
+          else router.push('/problems');
+        }} />
 
         <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
           {/* Loading state */}
@@ -285,13 +286,14 @@ export default function ProblemDetailPage() {
           {problem && !loadingProblem && (
             <div className="flex flex-col lg:flex-row gap-6">
               {/* Left Column (2/3 width on PC) */}
-              <div className="w-full lg:w-2/3 flex flex-col gap-6">
+              <div className="w-full min-w-0 lg:w-2/3 flex flex-col gap-6">
+                <button className="jump-comments" onClick={() => document.getElementById('comments')?.scrollIntoView()}>{language === 'zh' ? '跳到评论' : 'Comments'} · {comments.length} ↓</button>
                 {/* Layout 1: Problem Timeline */}
-                <div className="bg-white dark:bg-gray-900 rounded-lg shadow-sm p-6">
+                <div className="surface">
                   {problem.problem_type === 1 && (
                     <ProblemType1
                       userReview={problem.user_review}
-                      reviewPics={problem.review_pics}
+                      reviewPics={problem.review_pics ?? []}
                       timestamp={problem.timestamp}
                       replies={problem.replies}
                       appeals={problem.appeals}
@@ -307,7 +309,7 @@ export default function ProblemDetailPage() {
                   {problem.problem_type === 2 && (
                     <ProblemType2
                       userReview={problem.user_review}
-                      reviewPics={problem.review_pics}
+                      reviewPics={problem.review_pics ?? []}
                       timestamp={problem.timestamp}
                       replies={problem.replies}
                       appeals={problem.appeals}
@@ -344,7 +346,7 @@ export default function ProblemDetailPage() {
                   {problem.problem_type === 5 && (
                     <ProblemType5
                       userReview={problem.user_review}
-                      reviewPics={problem.review_pics}
+                      reviewPics={problem.review_pics ?? []}
                       timestamp={problem.timestamp}
                       ratio1={problem.ratio_1}
                       ratio2={problem.ratio_2}
@@ -356,14 +358,17 @@ export default function ProblemDetailPage() {
               </div>
 
               {/* Right Column (1/3 width on PC) */}
-              <div className="w-full lg:w-1/3 flex flex-col gap-6">
+              <div id="comments" className="w-full min-w-0 lg:w-1/3 flex flex-col gap-6">
                 {/* Layout 2: Comments */}
-                <div className="bg-white dark:bg-gray-900 rounded-lg shadow-sm p-6">
-                  <CommentList comments={comments} mongoId={mongoId} />
+                <div className="surface">
+                  {commentsState === 'loading' ? <p role="status">{t('loading')}</p>
+                    : commentsState === 'error' ? <button onClick={() => setRetry(n => n + 1)}>
+                      {language === 'zh' ? '评论加载失败，点击重试' : 'Could not load comments. Retry'}</button>
+                    : <CommentList comments={comments} mongoId={mongoId} />}
                 </div>
 
                 {/* Problem Operations */}
-                <div className="bg-white dark:bg-gray-900 rounded-lg shadow-sm p-6">
+                <div className="surface">
                   <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-4">
                     {t('problemOps.title')}
                   </h3>

@@ -1,5 +1,6 @@
 'use client';
 
+import { preferenceKeys } from '@/lib/preferences';
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 
 export type Language = 'en' | 'zh';
@@ -218,7 +219,7 @@ const translations: Record<Language, Record<string, string>> = {
 
     // Rankings page
     'rankings.title': 'Rankings',
-    'pageTitle.rankings': 'Rankings',
+    'pageTitle.rankings': 'Find users',
     'rankings.rank': 'Rank',
     'rankings.user': 'User',
     'rankings.likes': 'Likes',
@@ -283,7 +284,7 @@ const translations: Record<Language, Record<string, string>> = {
     'pageTitle.home': '乐一欧应援网站',
     'pageTitle.login': '登录',
     'pageTitle.register': '注册',
-    'pageTitle.problems': '题库',
+    'pageTitle.problems': '搜题',
     'pageTitle.user': '用户中心',
     
     // Home page
@@ -333,14 +334,14 @@ const translations: Record<Language, Record<string, string>> = {
     'problems.title': '题库',
     'problems.userCenter': '用户中心',
     'problems.welcome': '欢迎, {username}',
-    'problems.upload.title': '上传问题',
+    'problems.upload.title': '上传题目',
     'problems.upload.single': '单个上传',
     'problems.upload.multiple': '批量上传',
     'problems.upload.url': 'URL',
     'problems.upload.urlPlaceholder': '题目URL（点击右下角分享-复制链接）',
     'problems.upload.userId': '用户ID',
     'problems.upload.taskId': '任务ID',
-    'problems.upload.submit': '上传问题',
+    'problems.upload.submit': '上传题目',
     'problems.upload.submitting': '上传中...',
     'problems.upload.multipleUrls': 'URLs',
     'problems.upload.multipleUrlsPlaceholder': '教程：复制链接以后点一下评论的文本框，确保输入法收到复制，题目做完后依次点击输入法剪贴板内的各个复制项，然后上传...',
@@ -349,8 +350,8 @@ const translations: Record<Language, Record<string, string>> = {
     'problems.upload.validPairs': '有效配对（去重后）',
     'problems.upload.warning': '⚠️ 用户ID数量必须等于任务ID数量',
     'problems.upload.modeHint': '传题是下面的按钮哦',
-    'problems.upload.submitMultiple': '上传问题',
-    'problems.upload.error': '上传问题失败',
+    'problems.upload.submitMultiple': '上传题目',
+    'problems.upload.error': '上传题目失败',
     'problems.upload.errorInvalid': '请输入有效的URL',
     'problems.upload.errorInvalidData': '数据无效：用户ID数量必须等于任务ID数量',
     'problems.upload.errorNoUrls': '请至少输入一个有效的URL',
@@ -468,7 +469,7 @@ const translations: Record<Language, Record<string, string>> = {
 
     // Rankings page
     'rankings.title': '排行榜',
-    'pageTitle.rankings': '评论排行榜',
+    'pageTitle.rankings': '查询用户',
     'rankings.rank': '排名',
     'rankings.user': '用户',
     'rankings.likes': '获赞',
@@ -487,7 +488,7 @@ const translations: Record<Language, Record<string, string>> = {
     'rankings.searchLoading': '搜索中...',
 
     'pageTitle.locator': '定位',
-    'pageTitle.points': '积分榜',
+    'pageTitle.points': '排行榜',
     'points.title': '分榜',
     'points.rank': '排名',
     'points.user': '用户',
@@ -528,27 +529,21 @@ function replacePlaceholders(text: string, params: Record<string, string | numbe
 }
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
-  const [language, setLanguageState] = useState<Language>('en');
-  const [isInitialized, setIsInitialized] = useState(false);
-
+  const [language, setLanguageState] = useState<Language>('zh');
   useEffect(() => {
-    let detectedLang: Language = navigator.language.startsWith('zh') ? 'zh' : 'en';
     try {
-      const saved = localStorage.getItem('language');
-      if (saved === 'en' || saved === 'zh') detectedLang = saved;
-      localStorage.setItem('language', detectedLang);
-    } catch { /* Use the browser language when storage is unavailable. */ }
-    setLanguageState(detectedLang);
-    setIsInitialized(true);
+      const saved = localStorage.getItem(preferenceKeys.language);
+      if (saved === 'en' || saved === 'zh') setLanguageState(saved);
+    } catch { /* Keep the default language. */ }
   }, []);
 
   useEffect(() => {
-    if (isInitialized) document.documentElement.lang = language === 'zh' ? 'zh-CN' : 'en';
-  }, [language, isInitialized]);
+    document.documentElement.lang = language === 'zh' ? 'zh-CN' : 'en';
+  }, [language]);
 
   const setLanguage = (lang: Language) => {
     setLanguageState(lang);
-    try { localStorage.setItem('language', lang); } catch { /* Keep the current selection. */ }
+    try { localStorage.setItem(preferenceKeys.language, lang); } catch { /* Keep the current selection. */ }
   };
 
   const t = (key: string, params?: Record<string, string | number>): string => {

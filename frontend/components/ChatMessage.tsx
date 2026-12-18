@@ -1,33 +1,34 @@
 'use client';
 
-import { PreferenceImg } from '@/components/PreferenceImage';
+import { useParams } from 'next/navigation';
+import { useDisplayMode } from '@/contexts/DisplayModeContext';
 
 import { useState } from 'react';
 import { useLanguage } from '@/contexts/LanguageContext';
-import { useTheme } from '@/contexts/ThemeContext';
 import ImageModal from './ImageModal';
+import { ChatThumbnail } from './MediaThumbnail';
+import { isVideoUrl } from '@/lib/media';
+import Icon from './Icon';
 
 export interface ChatMessageData {
   role: 'user' | 'merchant' | string; // string for 'others_{id}'
-  name: string;
   timestamp: number;
   content: string;
   pics?: string[];
 }
 
-interface ChatMessageProps {
-  message: ChatMessageData;
-  userAvatar?: string;
-  merchantAvatar?: string;
-}
-
-export default function ChatMessage({ 
-  message, 
-  userAvatar = '/avatars/avatar_1.png',
-  merchantAvatar = '/avatars/avatar_2.png'
-}: ChatMessageProps) {
-  const { t, language } = useLanguage();
-  const { isDark } = useTheme();
+export default function ChatMessage({ message }: { message: ChatMessageData }) {
+  const { mongo_id } = useParams();
+  const { ready, isEnergySaving } = useDisplayMode();
+  const row = message.role === 'user' ? 0 : message.role === 'merchant' ? 1 : 2;
+  // Use the problem and role (including the bystander's ID) across all timelines.
+  const key = String(mongo_id) + message.role;
+  let hash = 0;
+  for (const char of key) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  const { language } = useLanguage();
+  const zh = language === 'zh';
+  const name = row === 0 ? (zh ? '用户' : 'User') : row === 1 ? (zh ? '商家' : 'Merchant')
+    : (zh ? '路人' : 'Bystander ') + message.role.replace(/^others_/, '');
   const [modalImage, setModalImage] = useState<string | null>(null);
 
   // Determine if message is on the right (merchant)
@@ -45,104 +46,51 @@ export default function ChatMessage({
     return `${year}/${month}/${day} ${hours}:${minutes}:${seconds}`;
   };
 
-  // Get avatar based on role
-  const getAvatar = () => {
-    if (message.role === 'merchant') {
-      return merchantAvatar;
-    }
-    if (message.role === 'user') {
-      return userAvatar;
-    }
-    // For any other role (not user or merchant), use avatar_3.png
-    return '/avatars/avatar_3.png';
-  };
-
-  // Check if URL is a video based on extension
-  const isVideoUrl = (url: string): boolean => {
-    if (!url) return false;
-    try {
-      const urlObj = new URL(url);
-      const pathname = urlObj.pathname.toLowerCase();
-      const videoExtensions = ['.mp4', '.m3u8', '.webm', '.mov', '.avi', '.mkv', '.flv'];
-      return videoExtensions.some(ext => pathname.endsWith(ext));
-    } catch {
-      // If URL parsing fails, try simple string check
-      const lowerUrl = url.toLowerCase();
-      return lowerUrl.includes('.mp4') || lowerUrl.includes('.m3u8') || 
-             lowerUrl.includes('.webm') || lowerUrl.includes('.mov') ||
-             lowerUrl.includes('.avi') || lowerUrl.includes('.mkv') || lowerUrl.includes('.flv');
-    }
-  };
-
-  // Get media label (picture or video)
-  const getMediaLabel = (url: string, index: number) => {
-    if (isVideoUrl(url)) {
-      return language === 'zh' ? `视频${index + 1}` : `Video ${index + 1}`;
-    }
-    return language === 'zh' ? `图片${index + 1}` : `Picture ${index + 1}`;
-  };
-
   return (
     <>
       <div className={`flex gap-3 mb-4 ${isRight ? 'flex-row-reverse' : 'flex-row'}`}>
-        {/* Avatar */}
-        <div className="flex-shrink-0">
-          <PreferenceImg
-            src={getAvatar()}
-            alt={message.name}
-            className="w-10 h-10 rounded-full object-cover"
-          />
-        </div>
+        <span className="chat-avatar" aria-hidden="true"
+          style={{ backgroundPosition: `${(hash % 3) * 50}% ${row * 50}%` }} />
 
         {/* Message content */}
-        <div className={`flex flex-col ${isRight ? 'items-end' : 'items-start'} max-w-[70%]`}>
+        <div className={`flex flex-col ${isRight ? 'items-end' : 'items-start'} min-w-0 max-w-[78%]`}>
           {/* Name and time */}
-          <div className={`text-xs text-gray-500 mb-1 ${isRight ? 'text-right' : 'text-left'}`}>
-            {message.name} ({formatTime(message.timestamp)})
+          <div className={`text-xs text-[var(--brand-muted)] mb-1 ${isRight ? 'text-right' : 'text-left'}`}>
+            {name} ({formatTime(message.timestamp)})
           </div>
 
           {/* Message bubble */}
           <div
-            className={`px-4 py-2 rounded-lg text-gray-900 dark:text-gray-100 ${
+            className={`max-w-full min-w-0 px-4 py-2.5 text-[15px] leading-relaxed rounded-xl text-gray-900 dark:text-gray-100 ${
               message.role === 'merchant'
                 ? 'rounded-tr-none'
                 : 'rounded-tl-none'
             }`}
-            style={{
-              backgroundColor:
-                message.role === 'user'
-                  ? (isDark ? '#5a3a1a' : '#ffdfbf')
-                  : message.role === 'merchant'
-                  ? (isDark ? '#0c3a52' : '#bce6ff')
-                  : (isDark ? '#374151' : '#f3f4f6'),
-            }}
+            style={{ backgroundColor: row === 0 ? 'var(--orange-bg)' : row === 1 ? 'var(--blue-bg)' : 'var(--green-bg)' }}
           >
-            <p className="whitespace-pre-wrap break-words">{message.content}</p>
+            <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{message.content}</p>
             
-            {/* Picture/Video links */}
-            {message.pics && message.pics.length > 0 && (
-              <div className="mt-2 flex flex-wrap gap-2">
-                {message.pics.map((pic, index) => (
-                  <button
-                    key={index}
-                    onClick={() => setModalImage(pic)}
-                    className="text-indigo-600 hover:text-indigo-800 hover:underline text-sm"
-                  >
-                    {getMediaLabel(pic, index)}
-                  </button>
-                ))}
+            {ready && !!message.pics?.length && (
+              <div className="chat-attachments">
+                {message.pics.map((src, index) => {
+                  if (!src) return null;
+                  const video = isVideoUrl(src);
+                  const type = video ? (zh ? '视频' : 'Video ') : (zh ? '图片' : 'Image ');
+                  const label = type + (index + 1);
+                  const key = src + index;
+                  return isEnergySaving ? (
+                    <button type="button" className="chat-file" key={key} onClick={() => setModalImage(src)}>
+                      <Icon name={video ? 'video' : 'image'} size={15} />{label}
+                    </button>
+                  ) : <ChatThumbnail key={key} src={src} video={video} alt={label} onOpen={setModalImage} />;
+                })}
               </div>
             )}
           </div>
         </div>
       </div>
 
-      {/* Image Modal */}
-      <ImageModal
-        imageUrl={modalImage || ''}
-        isOpen={!!modalImage}
-        onClose={() => setModalImage(null)}
-      />
+      {modalImage && <ImageModal imageUrl={modalImage} isOpen onClose={() => setModalImage(null)} />}
     </>
   );
 }

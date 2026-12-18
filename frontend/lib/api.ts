@@ -55,7 +55,7 @@ interface ApiResponse<T> {
 // points balance is too low to use the search endpoints.
 export const CODE_INSUFFICIENT_POINTS = 4290;
 
-// Returned when the 5-hour or weekly search quota is used up. The message
+// Returned when the 1-hour or weekly search quota is used up. The message
 // already states which quota is exhausted and when it resets.
 export const CODE_SEARCH_QUOTA_EXCEEDED = 4291;
 
@@ -304,7 +304,7 @@ export interface SearchQuotaWindow {
   used: number;
   remaining: number;
   started_at?: string;
-  reset_at: string | null; // null: the 5-hour window has not started yet
+  reset_at: string | null; // null: the 1-hour window has not started yet
   reset_at_unix: number | null;
 }
 
@@ -424,6 +424,11 @@ export const mediaAPI = {
       method: 'POST',
       body: JSON.stringify({ url }),
     });
+  },
+
+  getThumbnailUrl: async (url: string): Promise<string> => {
+    const { hash } = await mediaAPI.generateHash(url);
+    return API_BASE_URL + '/media/thumbnail?' + new URLSearchParams({ url, hash });
   },
 
   getImageUrl: async (imageUrl: string): Promise<string> => {
@@ -629,13 +634,17 @@ export const userDetailAPI = {
 export interface LeaderboardEntry {
   id: string;
   username: string;
-  points: number;
+  points?: number;
   score: number | null;
 }
 
-export interface LeaderboardResponse {
+export interface Week {
   year: number;
   weekId: number;
+}
+
+export interface LeaderboardResponse extends Week {
+  historical: boolean;
   rankings: LeaderboardEntry[];
   total: number;
   page: number;
@@ -644,11 +653,16 @@ export interface LeaderboardResponse {
 }
 
 export const pointsAPI = {
-  getLeaderboard: async (page: number = 1, limit: number = 50): Promise<LeaderboardResponse> => {
+  weeks: () => apiRequest<{ weeks: Week[] }>('/points/weeks'),
+  getLeaderboard: async (page: number = 1, limit: number = 50, week?: Week): Promise<LeaderboardResponse> => {
     const params = new URLSearchParams({
       page: page.toString(),
       limit: limit.toString(),
     });
+    if (week) {
+      params.set('year', String(week.year));
+      params.set('weekId', String(week.weekId));
+    }
     return apiRequest<LeaderboardResponse>(`/points/leaderboard?${params.toString()}`);
   },
 };

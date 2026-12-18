@@ -1,21 +1,14 @@
+import { preferenceKeys } from '@/lib/preferences';
 import type { Metadata } from 'next'
+import './fonts/type.css'
 import './globals.css'
 import { AuthProvider } from '@/contexts/AuthContext'
 import { LanguageProvider } from '@/contexts/LanguageContext'
-import { ProblemsStateProvider } from '@/contexts/ProblemsStateContext'
+import Watermark from '@/components/Watermark'
+import './workspace.css'
 import { DisplayModeProvider } from '@/contexts/DisplayModeContext'
 import { ThemeProvider } from '@/contexts/ThemeContext'
 import localFont from 'next/font/local'
-
-const notoSansSC = localFont({
-  src: './fonts/noto-sans-sc-ui.woff2',
-  variable: '--font-noto-sans-sc',
-  weight: '100 900',
-  style: 'normal',
-  display: 'fallback',
-  preload: false,
-  adjustFontFallback: false,
-})
 
 const notoSerifSC = localFont({
   src: './fonts/noto-serif-sc-ui.woff2',
@@ -33,7 +26,7 @@ const handwritingSC = localFont({
   weight: '400',
   style: 'normal',
   display: 'fallback',
-  preload: true,
+  preload: false,
   adjustFontFallback: false,
 })
 
@@ -51,16 +44,17 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="zh-CN" className={`${notoSansSC.variable} ${notoSerifSC.variable} ${handwritingSC.variable}`} suppressHydrationWarning>
+    <html lang="zh-CN" className={`${notoSerifSC.variable} ${handwritingSC.variable}`} suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: `try { document.documentElement.dataset.displayMode = localStorage.getItem('displayMode') === 'energy-saving' ? 'energy-saving' : 'normal'; } catch {}` }} />
+        <script dangerouslySetInnerHTML={{ __html: `try { document.documentElement.dataset.displayMode = localStorage.getItem('${preferenceKeys.displayMode}') === 'energy-saving' ? 'energy-saving' : 'normal'; } catch {}` }} />
       </head>
       <body>
         <DisplayModeProvider>
           <ThemeProvider>
             <LanguageProvider>
               <AuthProvider>
-                <ProblemsStateProvider>{children}</ProblemsStateProvider>
+                {children}
+                <Watermark />
               </AuthProvider>
             </LanguageProvider>
           </ThemeProvider>

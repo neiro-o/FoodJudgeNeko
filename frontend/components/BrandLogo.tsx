@@ -1,7 +1,7 @@
 'use client';
 
 import Link from '@/components/PageLink';
-import Image from '@/components/PreferenceImage';
+import Image from 'next/image';
 
 export default function BrandLogo({ compact = false, markImageSrc }: { compact?: boolean; markImageSrc?: string }) {
   return (

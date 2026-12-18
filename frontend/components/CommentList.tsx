@@ -2,34 +2,15 @@
 
 import { getAuthToken } from '@/lib/auth-storage';
 
-import { PreferenceImg } from '@/components/PreferenceImage';
 
-import { useState, useRef, useEffect } from 'react';
-import { useRouter } from '@/lib/navigation';
+import { useState, useRef } from 'react';
+import Link from './PageLink';
 import { useLanguage } from '@/contexts/LanguageContext';
-import { mediaAPI } from '@/lib/api';
 import type { ProblemComment } from '@/lib/api';
 import ImageModal from './ImageModal';
+import { CommentMedia } from './MediaThumbnail';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
-
-// Check if URL is from an external (proxy-required) domain
-function isExternalMediaUrl(url: string): boolean {
-  if (!url || url.startsWith('/') || url.startsWith('data:') || url.startsWith('blob:')) {
-    return false;
-  }
-  try {
-    const urlObj = new URL(url);
-    const host = urlObj.hostname.toLowerCase();
-    return (
-      host.includes('meituan.com') ||
-      host.includes('meituan.net') ||
-      host.includes('sankuai.com')
-    );
-  } catch {
-    return false;
-  }
-}
 
 interface CommentListProps {
   comments: ProblemComment[];
@@ -49,60 +30,16 @@ function avatarHash(input: string): number {
 
 export default function CommentList({ comments, mongoId = '', pageSize = 8 }: CommentListProps) {
   const { language } = useLanguage();
-  const router = useRouter();
   const [currentPage, setCurrentPage] = useState(1);
   const [inputValue, setInputValue] = useState('1');
   const inputRef = useRef<HTMLInputElement>(null);
   const [modalImage, setModalImage] = useState<string | null>(null);
-  const [mediaUrlMap, setMediaUrlMap] = useState<Map<string, string>>(new Map());
 
   // Pagination
   const totalPages = Math.ceil(comments.length / pageSize);
   const startIndex = (currentPage - 1) * pageSize;
   const endIndex = startIndex + pageSize;
   const currentComments = comments.slice(startIndex, endIndex);
-
-  // Resolve a media URL through the proxy for external domains, caching the result
-  const getProxiedMediaUrl = (url: string): string => mediaUrlMap.get(url) || url;
-
-  // Preload proxied URLs for all images/audios on the current page
-  useEffect(() => {
-    let cancelled = false;
-    const preload = async () => {
-      const urls: { url: string; isAudio: boolean }[] = [];
-      currentComments.forEach((comment) => {
-        (comment.images || []).forEach((url) => urls.push({ url, isAudio: false }));
-        (comment.audios || []).forEach((audio) => urls.push({ url: audio.url, isAudio: true }));
-      });
-
-      const uniqueUrls = Array.from(new Map(urls.map((u) => [u.url, u])).values());
-      for (const { url, isAudio } of uniqueUrls) {
-        if (cancelled) return;
-        if (!isExternalMediaUrl(url) || mediaUrlMap.has(url)) continue;
-        try {
-          const proxiedUrl = isAudio
-            ? await mediaAPI.getAudioUrl(url)
-            : await mediaAPI.getImageUrl(url);
-          if (cancelled) return;
-          setMediaUrlMap((prev) => new Map(prev).set(url, proxiedUrl));
-        } catch (error) {
-          console.error('Failed to preload comment media:', url, error);
-        }
-      }
-    };
-
-    preload();
-    return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentComments]);
-
-  // Format a duration in seconds as M:SS
-  const formatDuration = (seconds: number): string => {
-    const total = Math.max(0, Math.round(seconds || 0));
-    const m = Math.floor(total / 60);
-    const s = total % 60;
-    return `${m}:${s.toString().padStart(2, '0')}`;
-  };
 
   // Format timestamp to YYYY/MM/DD H:MM:SS (GMT+8)
   const formatTimestamp = (ts: number): string => {
@@ -138,11 +75,6 @@ export default function CommentList({ comments, mongoId = '', pageSize = 8 }: Co
     }
   };
 
-  // Handle avatar click
-  const handleAvatarClick = (userid: number) => {
-    router.push(`/user_stats/${userid}`);
-  };
-
   const title = language === 'zh' ? '评论区' : 'Comments';
 
   return (
@@ -155,27 +87,26 @@ export default function CommentList({ comments, mongoId = '', pageSize = 8 }: Co
         {currentComments.map((comment) => (
           <div key={comment.id} className="flex gap-3">
             {/* Avatar */}
-            <div className="flex-shrink-0">
-              <PreferenceImg
+            <Link href={'/user_stats/' + comment.userid} className="flex-shrink-0">
+              <img loading="lazy"
                 src={getAvatarUrl(comment.userid)}
                 alt={comment.name}
                 className="w-10 h-10 rounded-full object-cover cursor-pointer hover:opacity-80 transition"
-                onClick={() => handleAvatarClick(comment.userid)}
                 onError={(e) => handleAvatarError(e, comment.userid, comment.timestamp)}
               />
-            </div>
+            </Link>
 
             {/* Content */}
             <div className="flex-1 min-w-0">
               {/* Header: Name + Tag */}
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-sm font-medium text-gray-900 dark:text-gray-100">{comment.name}</span>
+                <Link href={'/user_stats/' + comment.userid} className="text-sm font-medium hover:underline">{comment.name}</Link>
                 {comment.choice === 1 ? (
-                  <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300">
+                  <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium choice-1">
                     {language === 'zh' ? '适合展示' : 'Support User'}
                   </span>
                 ) : comment.choice === 2 ? (
-                  <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300">
+                  <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium choice-2">
                     {language === 'zh' ? '不适合展示' : 'Support Merchant'}
                   </span>
                 ) : null}
@@ -184,47 +115,7 @@ export default function CommentList({ comments, mongoId = '', pageSize = 8 }: Co
               {/* Comment Content */}
               <p className="text-sm text-gray-700 dark:text-gray-300 mt-1">{comment.content}</p>
 
-              {/* Audio player bar(s) */}
-              {comment.audios && comment.audios.length > 0 && (
-                <div className="mt-2 space-y-2 max-w-md">
-                  {comment.audios.map((audio, idx) => (
-                    <div key={idx}>
-                      <div className="flex items-center gap-2">
-                        <audio
-                          controls
-                          preload="none"
-                          src={getProxiedMediaUrl(audio.url)}
-                          className="flex-1 h-8"
-                        />
-                        <span className="text-xs text-gray-500 dark:text-gray-400 flex-shrink-0">
-                          {formatDuration(audio.duration)}
-                        </span>
-                      </div>
-                      {audio.audioText && (
-                        <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                          {audio.audioText}
-                        </p>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* Image thumbnails */}
-              {comment.images && comment.images.length > 0 && (
-                <div className="flex flex-wrap gap-2 mt-2">
-                  {comment.images.map((imageUrl, idx) => (
-                    <img
-                      key={idx}
-                      data-content-media
-                      src={getProxiedMediaUrl(imageUrl)}
-                      alt={`${comment.name} image ${idx + 1}`}
-                      className="w-16 h-16 object-cover rounded cursor-pointer hover:opacity-80 transition"
-                      onClick={() => setModalImage(imageUrl)}
-                    />
-                  ))}
-                </div>
-              )}
+              <CommentMedia name={comment.name} images={comment.images} audios={comment.audios} onOpen={setModalImage} />
 
               {/* Footer: Time + Likes + Location */}
               <div className="flex items-center gap-4 mt-2 text-xs text-gray-500 dark:text-gray-400">
@@ -315,7 +206,7 @@ export default function CommentList({ comments, mongoId = '', pageSize = 8 }: Co
 
       {/* Image Modal */}
       <ImageModal
-        imageUrl={modalImage ? getProxiedMediaUrl(modalImage) : ''}
+        imageUrl={modalImage || ''}
         isOpen={!!modalImage}
         onClose={() => setModalImage(null)}
       />

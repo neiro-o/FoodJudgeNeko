@@ -1,12 +1,11 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState } from 'react';
 import { useLanguage } from '@/contexts/LanguageContext';
 import ChatTimeline from './ChatTimeline';
-import { ChatMessageData } from './ChatMessage';
 import ImageModal from './ImageModal';
 import RatioBar, { type UploaderAccount } from './RatioBar';
-import { mediaAPI } from '@/lib/api';
+import MediaThumbnail from './MediaThumbnail';
 
 interface Appeal {
   role: string;
@@ -51,123 +50,14 @@ export default function ProblemType3({
   orders = [],
   orderDetail,
   others,
-  ratio1 = 50,
-  ratio2 = 50,
-  answer = 1,
+  ratio1,
+  ratio2,
+  answer,
   uploaders,
 }: ProblemType3Props) {
   const { language } = useLanguage();
   const [expandedDescs, setExpandedDescs] = useState<Set<number>>(new Set());
   const [modalImage, setModalImage] = useState<string | null>(null);
-  const [imageUrlMap, setImageUrlMap] = useState<Map<string, string>>(new Map());
-
-  // Check if URL is from external domain (not same origin)
-  const isExternalUrl = (url: string): boolean => {
-    if (!url || url.startsWith('/') || url.startsWith('data:')) {
-      return false;
-    }
-    try {
-      const urlObj = new URL(url);
-      // Check if it's from meituan.com, meituan.net, or sankuai.com domains
-      const host = urlObj.hostname.toLowerCase();
-      return (
-        host.includes('meituan.com') ||
-        host.includes('meituan.net') ||
-        host.includes('sankuai.com')
-      );
-    } catch {
-      return false;
-    }
-  };
-
-  // Check if URL is a video based on extension
-  const isVideoUrl = (url: string): boolean => {
-    if (!url) return false;
-    try {
-      const urlObj = new URL(url);
-      const pathname = urlObj.pathname.toLowerCase();
-      const videoExtensions = ['.mp4', '.m3u8', '.webm', '.mov', '.avi', '.mkv', '.flv'];
-      return videoExtensions.some(ext => pathname.endsWith(ext));
-    } catch {
-      const lowerUrl = url.toLowerCase();
-      return lowerUrl.includes('.mp4') || lowerUrl.includes('.m3u8') || 
-             lowerUrl.includes('.webm') || lowerUrl.includes('.mov') ||
-             lowerUrl.includes('.avi') || lowerUrl.includes('.mkv') || lowerUrl.includes('.flv');
-    }
-  };
-
-  // Preload external media (images and videos)
-  useEffect(() => {
-    let cancelled = false;
-    const preloadMedia = async () => {
-      const mediaUrls: string[] = [];
-
-      // Collect all media URLs
-      orders.forEach((order) => {
-        if (order.pic && isExternalUrl(order.pic)) {
-          mediaUrls.push(order.pic);
-        }
-      });
-
-      appeals.forEach((appeal) => {
-        if (appeal.pics) {
-          appeal.pics.forEach((pic) => {
-            if (isExternalUrl(pic)) {
-              mediaUrls.push(pic);
-            }
-          });
-        }
-      });
-
-      // Preload all external media
-      const uniqueUrls = Array.from(new Set(mediaUrls));
-      for (const url of uniqueUrls) {
-        if (cancelled) return;
-        try {
-          const getProxiedUrl = isVideoUrl(url) ? mediaAPI.getVideoUrl : mediaAPI.getImageUrl;
-          const proxiedUrl = await getProxiedUrl(url);
-          if (cancelled) return;
-          setImageUrlMap((prev) => new Map(prev).set(url, proxiedUrl));
-        } catch (error) {
-          console.error('Failed to preload media:', url, error);
-        }
-      }
-    };
-
-    preloadMedia();
-    return () => { cancelled = true; };
-  }, [orders, appeals]);
-
-  // Get role name based on role and language
-  const getRoleName = (role: string): string => {
-    if (role === 'merchant') {
-      return language === 'zh' ? '商户' : 'Merchant';
-    } else if (role === 'user') {
-      return language === 'zh' ? '用户' : 'User';
-    } else if (role.startsWith('others_')) {
-      const id = role.replace('others_', '');
-      return language === 'zh' ? `路人${id}` : `Anonymous ${id}`;
-    }
-    return role;
-  };
-
-  // Build messages array for appeals section
-  const buildAppealMessages = (): ChatMessageData[] => {
-    return appeals.map((appeal) => {
-      // Proxy image URLs if they are external
-      const proxiedPics = appeal.pics?.map((pic) => 
-        imageUrlMap.get(pic) || pic
-      );
-      
-      return {
-        role: appeal.role,
-        name: getRoleName(appeal.role),
-        timestamp: appeal.timestamp,
-        content: appeal.content,
-        pics: proxiedPics,
-      };
-    });
-  };
 
   // Format timestamp to GMT+8
   const formatTimestamp = (ts: number): string => {
@@ -217,8 +107,6 @@ export default function ProblemType3({
   // Calculate total items count
   const totalItemsCount = orders.reduce((sum, order) => sum + order.count, 0);
 
-  // Rebuild messages when imageUrlMap changes
-  const appealMessages = useMemo(() => buildAppealMessages(), [appeals, imageUrlMap, language]);
   
   const problemTitle = language === 'zh' ? '题目' : 'Problem';
   const problemDescription = language === 'zh' ? '外卖退款申诉' : 'Takeout refund appeal';
@@ -237,10 +125,10 @@ export default function ProblemType3({
       <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-4">{problemDescription}</h3>
 
       {/* Appeals Section */}
-      {appealMessages.length > 0 && (
+      {appeals.length > 0 && (
         <>
           <div className="mb-6">
-            <ChatTimeline messages={appealMessages} />
+            <ChatTimeline messages={appeals} />
           </div>
         </>
       )}
@@ -307,23 +195,9 @@ export default function ProblemType3({
                   <div key={index} className="flex gap-3">
                     {/* Product Image */}
                     <div className="flex-shrink-0">
-                      {isExternalUrl(order.pic) && !imageUrlMap.has(order.pic) ? (
-                        // Show placeholder while loading proxied URL
-                        <div className="w-16 h-16 bg-gray-200 dark:bg-gray-700 rounded flex items-center justify-center">
-                          <div className="animate-spin rounded-full h-6 w-6 border-2 border-gray-400 border-t-transparent"></div>
-                        </div>
-                      ) : (
-                        <img
-                          data-content-media
-                          src={imageUrlMap.get(order.pic) || order.pic}
-                          alt={order.name}
+                      <MediaThumbnail src={order.pic} alt={order.name}
                           className="w-16 h-16 object-cover rounded cursor-pointer hover:opacity-80 transition"
-                          onClick={() => {
-                            const imageUrl = imageUrlMap.get(order.pic) || order.pic;
-                            setModalImage(imageUrl);
-                          }}
-                        />
-                      )}
+                          onOpen={setModalImage} />
                     </div>
                     
                     {/* Product Info */}
@@ -413,7 +287,7 @@ export default function ProblemType3({
 
       {/* Image Modal */}
       <ImageModal
-        imageUrl={modalImage ? (imageUrlMap.get(modalImage) || modalImage) : ''}
+        imageUrl={modalImage || ''}
         isOpen={!!modalImage}
         onClose={() => setModalImage(null)}
       />

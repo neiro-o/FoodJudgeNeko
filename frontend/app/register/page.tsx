@@ -6,7 +6,7 @@ import { useLanguage } from '@/contexts/LanguageContext';
 import { useRouter } from '@/lib/navigation';
 import { authAPI } from '@/lib/api';
 import Link from '@/components/PageLink';
-import Image from '@/components/PreferenceImage';
+import Image from 'next/image';
 import InterfaceSettings from '@/components/InterfaceSettings';
 import BrandLogo from '@/components/BrandLogo';
 import PageTitle from '@/components/PageTitle';

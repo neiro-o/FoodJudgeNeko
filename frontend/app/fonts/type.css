@@ -1,0 +1,36 @@
+@font-face {
+  font-family: 'Inter UI';
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+  src: url('./inter-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* The last matching face wins. Pages using only core characters skip this larger subset. */
+@font-face {
+  font-family: 'Site Sans SC';
+  font-style: normal;
+  font-weight: 200 900;
+  font-display: swap;
+  src: url('./noto-sans-sc-ui.woff2') format('woff2');
+  unicode-range: U+3000-303F, U+3400-9FFF, U+FF01-FFEF;
+}
+
+@font-face {
+  font-family: 'Site Sans SC';
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+  src: url('./noto-sans-sc-core.woff2') format('woff2');
+  unicode-range: U+3002, U+300c-300d, U+4e00, U+4e0a, U+4e0d-4e0e, U+4e2d, U+4e3b, U+4e50, U+4e86, U+4ef7, U+4f20, U+4f60, U+5165, U+5173, U+5185, U+518c, U+5206, U+524d, U+52a0, U+5356, U+53bb, U+53ef, U+540e, U+5468, U+548c, U+54df, U+54e6, U+561f, U+56e2, U+5916, U+5982, U+5b50, U+5bb9, U+5c0f, U+5ea6, U+5f53, U+5f55, U+5f97, U+5fc3, U+6000, U+6216, U+6237, U+62e9, U+6389, U+6392, U+641c, U+64ad, U+65e5, U+662f, U+6700, U+671f, U+672c, U+679c, U+67e5, U+683c, U+699c, U+6b27, U+6ce8, U+70b9, U+7528, U+767b, U+7684, U+76ee, U+771f, U+77a7, U+786e, U+79ef, U+7a7a, U+7ad9, U+7c98, U+7cbe, U+7d22, U+7ed3, U+7edf, U+7f05, U+7f6e, U+7f8e, U+80a5, U+80c6, U+81f4, U+83b7, U+884c, U+8ba1, U+8bba, U+8bbe, U+8bc4, U+8bcd, U+8be2, U+8d34, U+8d5e, U+8f93, U+8fd1, U+8fdb, U+9009, U+952e, U+9898, U+989d, U+ff01, U+ff0c;
+}
+
+@font-face {
+  font-family: 'MTV2 Titles';
+  src: url('./mtv2-titles.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  unicode-range: U+5C0F, U+5FC3, U+6389, U+641C, U+7F8E, U+9898;
+}

@@ -13,6 +13,10 @@ A Go backend API with authentication and invitation code management using MongoD
 
 - Go 1.21 or higher
 - MongoDB running locally or accessible via connection string
+- FFmpeg on the API server's PATH for chat image thumbnails and video posters.
+  The runtime Docker image includes it. The API caches 192 × 192 JPEGs in
+  `cache/thumbnails`. If extraction fails, the attachment can still open in
+  the original viewer.
 
 ## Setup
 
