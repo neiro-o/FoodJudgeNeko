@@ -264,14 +264,31 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .question + .question, .result-table td, .notes > div, .setting-line { border-top: 1px solid var(--brand-line); }
 .question:hover, .result-table tbody tr:hover { background: var(--soft); }
 .results [data-selected=true] { background: var(--accent-wash); box-shadow: inset 4px 0 var(--accent); }
-.question h2 { font-weight: 550; overflow-wrap: anywhere; line-height: 1.65; }
+.question h2 { font-weight: 550; line-height: 1.65; }
+.question h2, .result-table [data-column=problemTitle] a, .notes > div > span {
+  display: block;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .ordinal, .metrics, .main-answer { font-size: 13px; color: var(--brand-muted); }
 .ordinal { line-height: 26px; }
 .metrics { display: flex; flex-wrap: wrap; align-items: center; grid-column: 2/-1; gap: 6px 20px; }
 .metrics strong { font-weight: 550; }
-.choice { display: inline-grid; place-items: center; min-width: 34px; height: 21px; padding: 0 9px; border-radius: 999px; font-size: 13px; line-height: 1; vertical-align: middle; }
+.choice {
+  display: inline-grid;
+  place-items: center;
+  min-width: 34px;
+  height: 22px;
+  padding-inline: 9px;
+  border-radius: 999px;
+  font: 700 15px/1 'MTV2 Answers', var(--font-sans-fallback);
+  vertical-align: middle;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 13%, transparent);
+}
 .main-answer { white-space: nowrap; }
-.main-answer .choice, .result-table .choice { min-width: 48px; height: 28px; font-size: 16px; }
+.main-answer .choice, .result-table [data-column=answer] .choice { min-width: 48px; height: 28px; font-size: 19px; }
 .main-answer .choice { margin-left: 4px; }
 .orange, .choice-1 { color: var(--orange); }
 .blue, .choice-2 { color: var(--blue); }
@@ -282,7 +299,8 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .result-table table { width: 100%; font-size: 14px; white-space: nowrap; text-align: left; }
 .result-table th { color: var(--brand-muted); background: var(--soft); padding: 13px; font-weight: 500; }
 .result-table td { padding: var(--row-gap) 13px; }
-.result-table [data-column=problemTitle] { min-width: 260px; white-space: normal; overflow-wrap: anywhere; }
+/* Give the title the remaining space without sizing the table to its full text. */
+.result-table [data-column=problemTitle] { width: 100%; min-width: 260px; max-width: 0; }
 .notes { margin-top: 20px; padding: 20px; }
 .notes h2 { margin-bottom: 12px; font-weight: bold; }
 .notes > div { padding: 12px 0; }

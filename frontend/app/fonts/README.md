@@ -1,5 +1,11 @@
 # Web font subsets
 
+## Answer numerals
+
+`mtv2-answers.woff2` contains two original, equal-width glyphs for the answer
+and AI badges. The font covers only 1 and 2. The badges keep their numeric
+text for copying, assistive technology and fallback rendering.
+
 ## Handwriting
 
 `mtv2-handwriting-subset.woff2` is a web-only subset generated from

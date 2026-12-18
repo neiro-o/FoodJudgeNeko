@@ -34,3 +34,12 @@
   font-display: swap;
   unicode-range: U+5C0F, U+5FC3, U+6389, U+641C, U+7F8E, U+9898;
 }
+
+@font-face {
+  font-family: 'MTV2 Answers';
+  src: url('./mtv2-answers.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  unicode-range: U+0031-0032;
+}
