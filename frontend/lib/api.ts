@@ -1,5 +1,7 @@
 import { clearAuth, getAuthToken, getAutoLogin, getStoredAuth, saveAuth, tokenIsExpired } from './auth-storage';
 import { getLoginUrl } from './auth-redirect';
+import { withPageTimestamp } from './page-url';
+import type { LocatorSecretPayload } from '@/app/locator/payload';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
 
@@ -73,7 +75,7 @@ export class ApiError extends Error {
 
 async function apiRequest<T>(
   endpoint: string,
-  options: RequestInit = {},
+  options: RequestInit & { webRoute?: boolean } = {},
   retried = false
 ): Promise<T> {
   let token = getAuthToken();
@@ -90,8 +92,9 @@ async function apiRequest<T>(
     headers['Authorization'] = `Bearer ${token}`;
   }
 
-  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
-    ...options,
+  const { webRoute, ...init } = options;
+  const response = await fetch(webRoute ? withPageTimestamp(endpoint) : `${API_BASE_URL}${endpoint}`, {
+    ...init,
     headers,
   });
 
@@ -265,6 +268,12 @@ export interface AccountPointsResponse {
   weeklyPoints: number;
   year: number;
   weekId: number;
+}
+
+export function getLocatorConfig(accountId: string) {
+  return apiRequest<LocatorSecretPayload | null>(`/locator/config?accountId=${encodeURIComponent(accountId)}`, {
+    webRoute: true, cache: 'no-store',
+  });
 }
 
 export const accountAPI = {

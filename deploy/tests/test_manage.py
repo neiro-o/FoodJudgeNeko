@@ -80,6 +80,11 @@ class DeploymentSafetyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             manage.validate(self.values)
 
+    def test_locator_requirement_cannot_silently_skip_health_check(self):
+        self.values['LOCATOR_REQUIRED'] = 'yes'
+        with self.assertRaises(ValueError):
+            manage.validate(self.values)
+
 
 if __name__ == '__main__':
     unittest.main()

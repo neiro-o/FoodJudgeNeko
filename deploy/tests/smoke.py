@@ -61,7 +61,11 @@ def main():
             subprocess.run(['docker', 'build', '-t', image, str(SOURCE.parent / folder)], check=True)
     project = 'mtv2-smoke-' + secrets.token_hex(4)
     with tempfile.TemporaryDirectory(prefix=project + '-') as temp:
-        m.ROOT = Path(temp)
+        m.ROOT = Path(temp) / 'deploy'
+        m.ROOT.mkdir()
+        frontend = Path(temp) / 'frontend'
+        frontend.mkdir()
+        (frontend / '.env').write_text('NEXT_PUBLIC_LOCATOR_KEY_1=smoke-only\n')
         m.ENV = m.ROOT / '.env'
         for src, target in (('compose.yaml', 'compose.yaml'), ('config.yml.example', 'config.yml'), ('nginx.conf.template', 'nginx.conf.template'), ('.env.example', '.env.example')):
             shutil.copyfile(SOURCE / src, m.ROOT / target)
@@ -86,6 +90,8 @@ def main():
             base = 'http://127.0.0.1:' + values['GATEWAY_PORT']
             assert json.loads(request(base + '/health'))['code'] == 0
             request(base + '/login')
+            m.compose('exec', '-T', 'web', 'node', '-e',
+                      "if (process.env.NEXT_PUBLIC_LOCATOR_KEY_1 !== 'smoke-only') process.exit(1)")
             for path in ('/asset-manifest.json', '/asset-worker.js', '/brand/navbar-logo.png'):
                 request(base + path)
             env = dict(MTV2_ADMIN_USERNAME='deployment-smoke', MTV2_ADMIN_EMAIL='smoke@example.invalid', MTV2_ADMIN_PASSWORD=secrets.token_hex(16))
@@ -94,6 +100,10 @@ def main():
             login = json.loads(request(base + '/api/login', body))
             assert login['code'] == 0, login
             token = login['data']['token']
+            account_id = login['data']['user']['id']
+            config = json.loads(request(base + f'/locator/config?accountId={account_id}&_t=1797607954031', token=token))
+            # CI has only an incomplete, synthetic key set. No real keys should be in the image.
+            assert config == {'code': 0, 'data': None}
             for path in ('/api/problem/quota', '/api/problem/recent'):
                 result = json.loads(request(base + path, token=token))
                 assert result['code'] == 0, result

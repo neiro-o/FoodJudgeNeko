@@ -88,6 +88,8 @@ def selected_services(values):
 
 
 def validate(values):
+    if values.get('LOCATOR_REQUIRED', 'false') not in ('true', 'false'):
+        raise ValueError('LOCATOR_REQUIRED must be true or false')
     for key in ('API_PORT', 'WEB_PORT', 'GATEWAY_PORT', 'MONGO_PORT', 'REDIS_PORT', 'ES_PORT'):
         if not values.get(key, '').isdigit() or not 1 <= int(values[key]) <= 65535:
             raise ValueError('Invalid port: ' + key)

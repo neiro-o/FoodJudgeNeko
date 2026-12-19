@@ -1,25 +1,19 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from '@/lib/navigation';
 import Navbar from '@/components/Navbar';
 import PageTitle from '@/components/PageTitle';
 import { useAuth } from '@/contexts/AuthContext';
 import { getLoginUrl } from '@/lib/auth-redirect';
 import { useLanguage } from '@/contexts/LanguageContext';
-import { accountAPI } from '@/lib/api';
+import { getLocatorConfig } from '@/lib/api';
+import type { LocatorSecretPayload } from './payload';
 import { CHINA_PROVINCES, isInMainlandChina } from '@/lib/chinaRegions';
 
 type MapProvider = 'baidu' | 'google';
 type LocatorMode = MapProvider | 'manual';
 type LatLng = { lat: number; lng: number };
-
-interface LocatorSecretPayload {
-  openButtonLabel: string;
-  targetUrlBase: string;
-  schemePrefix: string;
-  notes: string[];
-}
 
 const PROVIDERS: Array<{ id: MapProvider; label: string }> = [
   { id: 'baidu', label: 'Baidu' },
@@ -30,142 +24,6 @@ const MODES: Array<{ id: LocatorMode; label: string }> = [
   ...PROVIDERS,
   { id: 'manual', label: '手动输入' },
 ];
-
-// Multi-layer encrypted payload (Layer 1: bit-rotation + affine shift;
-// Layer 2: keyed Fisher-Yates transposition; Layer 3: RC4-drop512 + feedback chaining).
-const ENCRYPTED_LOCATOR_PAYLOAD =
-  'ZgqRaJebeJ/Cv7vkKdMEoQwqXFdnEiOSX2G6Xb5buqvzmbzrup4c907gr16hfsvenkKCe51yKUVCtlzr8Fo9Lv1vw8OEQBXzR1lgVYqV8YxHyYm+U0CqTZ1njddjWIV/FxwQbwBwAtqLXxghXCQtJlc83uilNqwuN8q5D+AhqWSgg01N97IN2EyLFrNlGXg5gl+PzEu9huspMNXcfGZvPi3/igv9VYKxHJDSU3mtrzSARmqjYaIaqAQE/Yv9J5TXy6d9Z4RjrPtr2pKLZ8rUrUZMwy++SczND7yUn3JOEx0meVO6lSS5YUnRGeh6+t+Ee2tQB+dfbEzd6ouzUMCjjEJvNP3tiAVZmJo61SaCPoio/0BDC8u96d3TfXOsJ2a9MiqZp1YDjLgKGl0KpSA49pPVRyy6l/NVNRs7LXLbO8zK5lYKOgEXOtFs1OqiRFBpEMf6BKSp3KN+gg==';
-
-const LOCATOR_KEYS = {
-  k1: process.env.NEXT_PUBLIC_LOCATOR_KEY_1 || '',
-  k2: process.env.NEXT_PUBLIC_LOCATOR_KEY_2 || '',
-  k3: process.env.NEXT_PUBLIC_LOCATOR_KEY_3 || '',
-};
-
-function toBytes(str: string): number[] {
-  return Array.from(new TextEncoder().encode(str));
-}
-
-function fromBytes(bytes: number[]): string {
-  return new TextDecoder().decode(new Uint8Array(bytes));
-}
-
-function base64ToBytes(b64: string): number[] {
-  const bin = typeof window !== 'undefined' ? window.atob(b64) : Buffer.from(b64, 'base64').toString('binary');
-  const out = new Array<number>(bin.length);
-  for (let i = 0; i < bin.length; i++) {
-    out[i] = bin.charCodeAt(i) & 0xff;
-  }
-  return out;
-}
-
-function fnvSeeds(key: string): [number, number] {
-  const kb = toBytes(key);
-  let h1 = 0x811c9dc5 >>> 0;
-  let h2 = 0x811c9dc5 >>> 0;
-  for (let i = 0; i < kb.length; i++) {
-    h1 ^= kb[i];
-    h1 = Math.imul(h1, 0x01000193) >>> 0;
-    h2 ^= kb[kb.length - 1 - i] ^ (i * 0x9e3779b9);
-    h2 = Math.imul(h2, 0x01000193) >>> 0;
-  }
-  return [h1 || 1, h2 || 2];
-}
-
-function xorshift32(seed: number): () => number {
-  let x = seed >>> 0 || 1;
-  return () => {
-    x ^= (x << 13) >>> 0;
-    x ^= x >>> 17;
-    x ^= (x << 5) >>> 0;
-    return x >>> 0;
-  };
-}
-
-function decryptLayer1(bytes: number[], key: string): number[] {
-  const kb = toBytes(key);
-  return bytes.map((b, i) => {
-    const k = kb[i % kb.length];
-    const shift = (k % 7) + 1;
-    const unadded = (b - k - ((i * 31) % 256) + 512) & 0xff;
-    return ((unadded >>> shift) | (unadded << (8 - shift))) & 0xff;
-  });
-}
-
-function buildPermutation(len: number, key: string): number[] {
-  const [s1, s2] = fnvSeeds(key);
-  const rand = xorshift32(s1 ^ s2);
-  const idx = Array.from({ length: len }, (_, i) => i);
-  for (let i = len - 1; i > 0; i--) {
-    const j = rand() % (i + 1);
-    const tmp = idx[i];
-    idx[i] = idx[j];
-    idx[j] = tmp;
-  }
-  return idx;
-}
-
-function decryptLayer2(bytes: number[], key: string): number[] {
-  const perm = buildPermutation(bytes.length, key);
-  const out = new Array<number>(bytes.length);
-  for (let i = 0; i < perm.length; i++) {
-    out[perm[i]] = bytes[i];
-  }
-  return out;
-}
-
-function rc4Stream(keyBytes: number[], drop: number): () => number {
-  const S = Array.from({ length: 256 }, (_, i) => i);
-  let j = 0;
-  for (let i = 0; i < 256; i++) {
-    j = (j + S[i] + keyBytes[i % keyBytes.length]) & 0xff;
-    [S[i], S[j]] = [S[j], S[i]];
-  }
-  let i = 0;
-  j = 0;
-  const next = () => {
-    i = (i + 1) & 0xff;
-    j = (j + S[i]) & 0xff;
-    [S[i], S[j]] = [S[j], S[i]];
-    return S[(S[i] + S[j]) & 0xff];
-  };
-  for (let d = 0; d < drop; d++) next();
-  return next;
-}
-
-function decryptLayer3(bytes: number[], key: string): number[] {
-  const kb = toBytes(key);
-  const next = rc4Stream(kb, 512);
-  let prev = 0xa5;
-  return bytes.map((c) => {
-    const b = (c ^ next() ^ prev) & 0xff;
-    prev = c;
-    return b;
-  });
-}
-
-function decryptLocatorPayload(): LocatorSecretPayload | null {
-  const { k1, k2, k3 } = LOCATOR_KEYS;
-  if (!k1 || !k2 || !k3) return null;
-  try {
-    const cipherBytes = base64ToBytes(ENCRYPTED_LOCATOR_PAYLOAD);
-    const afterL3 = decryptLayer3(cipherBytes, k3);
-    const afterL2 = decryptLayer2(afterL3, k2);
-    const plainBytes = decryptLayer1(afterL2, k1);
-    const parsed = JSON.parse(fromBytes(plainBytes)) as LocatorSecretPayload;
-    if (
-      typeof parsed?.openButtonLabel === 'string' &&
-      typeof parsed?.targetUrlBase === 'string' &&
-      typeof parsed?.schemePrefix === 'string' &&
-      Array.isArray(parsed?.notes)
-    ) {
-      return parsed;
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
 
 function parseManualPosition(latText: string, lngText: string): LatLng | null {
   if (!latText.trim() || !lngText.trim()) return null;
@@ -316,16 +174,16 @@ function MapPicker({ provider, onPick }: { provider: MapProvider; onPick: (posit
 export default function LocatorPage() {
   const router = useRouter();
   const { isAuthenticated, loading, user } = useAuth();
+  const accountId = user?.id;
   const { t } = useLanguage();
-  const [verified, setVerified] = useState(false);
+  const [secretPayload, setSecretPayload] = useState<LocatorSecretPayload | null>();
+  const [loadFailed, setLoadFailed] = useState(false);
   const [mode, setMode] = useState<LocatorMode>('manual');
   const [position, setPosition] = useState<LatLng | null>(null);
   const [selectedProvince, setSelectedProvince] = useState('');
   const [selectedCity, setSelectedCity] = useState('');
   const [manualLat, setManualLat] = useState('');
   const [manualLng, setManualLng] = useState('');
-
-  const secretPayload = useMemo(() => decryptLocatorPayload(), []);
 
   useEffect(() => {
     if (!loading && !isAuthenticated) {
@@ -336,21 +194,30 @@ export default function LocatorPage() {
   // The stored token is only trusted after the backend accepts it;
   // apiRequest redirects to /login on 401.
   useEffect(() => {
-    if (loading || !isAuthenticated || !user) return;
+    if (loading || !isAuthenticated || !accountId) return;
     if (process.env.NEXT_PUBLIC_UI_PREVIEW === '1') {
-      setVerified(true);
+      setSecretPayload(null);
       return;
     }
     let cancelled = false;
-    accountAPI.getAccountPoints(user.id)
-      .then(() => { if (!cancelled) setVerified(true); })
-      .catch((error) => {
-        if (!cancelled) console.error('Failed to verify login status:', error);
-      });
+    setLoadFailed(false);
+    setSecretPayload(undefined);
+    getLocatorConfig(accountId)
+      .then((payload) => { if (!cancelled) setSecretPayload(payload); })
+      .catch(() => { if (!cancelled) setLoadFailed(true); });
     return () => { cancelled = true; };
-  }, [isAuthenticated, loading, user]);
+  }, [isAuthenticated, loading, accountId]);
 
-  if (loading || (isAuthenticated && !verified)) {
+  if (loadFailed && isAuthenticated) {
+    return (
+      <div className="brand-page flex min-h-screen items-center justify-center gap-3">
+        定位配置加载失败
+        <button className="brand-primary-button px-4 py-2" onClick={() => window.location.reload()}>重试</button>
+      </div>
+    );
+  }
+
+  if (loading || (isAuthenticated && secretPayload === undefined)) {
     return (
       <div className="min-h-screen flex items-center justify-center dark:bg-gray-950">
         <div className="text-gray-600 dark:text-gray-300">{t('loading')}</div>

@@ -54,6 +54,17 @@ docker load -i mtv2-compose-v1-images.tar.gz
 使 API 容器的非 root 用户可读取，宿主机其他用户受文件夹权限限制。
 不要把运行时 `.env`、`config.yml`、配置历史或备份提交到 Git，也不要运行 `docker compose config` 后公开其输出。
 
+## Locator 前端配置
+
+启用定位页时，将独立的 `frontend/.env` 放在与 `deploy/` 同级的 `frontend/` 目录中，
+权限设为 `0600`。文件包含 `NEXT_PUBLIC_LOCATOR_KEY_1`、`NEXT_PUBLIC_LOCATOR_KEY_2`、
+`NEXT_PUBLIC_LOCATOR_KEY_3` 三项。保留旧变量名，只有 web 容器在运行时读取这个文件。
+密钥无需写入 Git、Docker 构建参数或镜像。更新文件后需重新创建 web 容器。
+
+需要定位功能的站点在 `deploy/.env` 设置 `LOCATOR_REQUIRED='true'`，再部署。
+此时 Compose 要求该文件存在，web 健康检查会通过 `HEAD /locator/config` 验证配置可用，
+成功返回 204，失败返回 503，均无正文。未启用定位的站点可保留默认值 `false`。
+
 ## 复用已有配置、保留数据库
 
 ```bash

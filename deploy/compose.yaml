@@ -39,10 +39,29 @@ services:
     image: ${WEB_IMAGE:?Run setup.sh first}
     build: {context: ../frontend}
     network_mode: host
-    environment: {HOSTNAME: 127.0.0.1, PORT: "${WEB_PORT:-13000}"}
+    env_file:
+      - path: ../frontend/.env
+        required: ${LOCATOR_REQUIRED:-false}
+    environment:
+      HOSTNAME: 127.0.0.1
+      PORT: "${WEB_PORT:-13000}"
+      MTV2_API_URL: "http://127.0.0.1:${API_PORT:-18080}/api"
+      LOCATOR_REQUIRED: "${LOCATOR_REQUIRED:-false}"
     restart: unless-stopped
     healthcheck:
-      test: [CMD, node, -e, 'fetch("http://127.0.0.1:"+process.env.PORT+"/login").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))']
+      test:
+        - CMD
+        - node
+        - -e
+        - |
+          const base = 'http://127.0.0.1:' + process.env.PORT;
+          const checks = [fetch(base + '/login').then(r => r.ok)];
+          if (process.env.LOCATOR_REQUIRED === 'true') {
+            checks.push(fetch(base + '/locator/config?_t=' + Date.now(), {
+              method: 'HEAD', redirect: 'error'
+            }).then(r => r.status === 204));
+          }
+          Promise.all(checks).then(results => process.exit(results.every(Boolean) ? 0 : 1)).catch(() => process.exit(1));
       interval: 15s
       timeout: 5s
       retries: 5

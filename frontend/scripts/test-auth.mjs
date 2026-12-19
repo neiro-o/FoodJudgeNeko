@@ -114,6 +114,18 @@ test('401 without auto login clears session and redirects to the complete origin
   assert.equal(new URL(e.redirects[0], 'https://app.invalid').searchParams.get('redirect'), '/user_stats/123?page=2&name=%E4%B8%AD#comments');
 });
 
+test('locator loads only through the authenticated same-origin web route', async () => {
+  const e = environment();
+  e.auth.startLogin(loginResponse, credentials, { rememberPassword: false, autoLogin: false });
+  e.context.mockFetch = async (url, options) => {
+    assert.match(url, /^\/locator\/config\?accountId=test-user&_t=\d+$/);
+    assert.equal(options.headers.Authorization, `Bearer ${loginResponse.token}`);
+    assert.equal(options.cache, 'no-store');
+    return response(200, { code: 0, data: null });
+  };
+  assert.equal(await e.api.getLocatorConfig(user.id), null);
+});
+
 test('concurrent 401 requests share one renewal and retry with its new token', async () => {
   const e = environment();
   e.auth.startLogin(loginResponse, credentials, { rememberPassword: false, autoLogin: true });
